@@ -38,7 +38,8 @@
           "hidden": true,
           "enforceContrast": false
         }
-      ]
+      ],
+      "expo-status-bar"
     ]
   }
 }
