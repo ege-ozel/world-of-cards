@@ -20,10 +20,8 @@ import { useFrameDropMonitor } from "../../hooks/useFrameDropMonitor";
 import { CARD_TRAVEL_DURATION_MS } from "../../table/travelAnimation";
 import { BatakSetupView } from "./BatakSetupView";
 import { BatakTable, PendingBatakPlay, GatheringTrick } from "./BatakTable";
-import {
-  LOCAL_DEPARTURE_DISTANCE,
-  LOCAL_DEPARTURE_DURATION_MS,
-} from "./table/HumanHandFan";
+import { LOCAL_DEPARTURE_DURATION_MS } from "./table/HumanHandFan";
+import { useBatakHandGeometry } from "./table/batakGeometry";
 import { BatakSettingsModal } from "./BatakSettingsModal";
 import { BatakDevTuningModal } from "./BatakDevTuningModal";
 import type { BatakVariant } from "./batakVariant";
@@ -240,6 +238,7 @@ function ActiveGame({
   const departureBackstopTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const dealPhase = useDealSequence();
   const reducedMotion = useReducedMotion();
+  const { departureDistance: LOCAL_DEPARTURE_DISTANCE } = useBatakHandGeometry();
   useFrameDropMonitor("BatakScreen", __DEV__);
 
   const aiStrategy = batakDescriptor.aiStrategies[difficulty];

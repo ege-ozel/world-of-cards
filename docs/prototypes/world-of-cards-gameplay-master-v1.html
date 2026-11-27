@@ -1,0 +1,845 @@
+<!doctype html>
+<!--
+WORLD OF CARDS
+Gameplay Geometry Prototype v1
+Purpose: lock layout before final asset production.
+
+Do not create final artwork yet.
+Do not solve problems by inserting stock images.
+Use CSS shapes/material simulations only.
+
+Question this prototype must answer:
+"Can World of Cards feel premium while giving the cards significantly more space than the current physical-table layout?"
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>World of Cards · Gameplay Geometry Prototype v1</title>
+<style>
+/* ==========================================================
+   1. DESIGN TOKENS — edit here to retheme the whole prototype
+   ========================================================== */
+:root {
+  --felt-base: #0E392D;
+  --felt-deep: #08271F;
+  --felt-light: #145043;
+
+  --mahogany-hi: #6B3224;
+  --mahogany-base: #4A2118;
+  --mahogany-deep: #2A110C;
+
+  --brass-base: #C9A462;
+  --brass-bright: #E2BE7C;
+  --brass-dim: rgba(201, 164, 98, .35);
+
+  --text-primary: #F5EEDC;
+  --text-secondary: rgba(245, 238, 220, .62);
+
+  --card-ivory: #FBF6EA;
+  --card-ivory-deep: #EFE6CF;
+  --card-ink: #15130F;
+  --card-red: #B3261E;
+
+  /* smoked emerald glass: rgb triplet + live alpha/blur */
+  --glass-emerald: 7, 27, 22;
+  --glass-alpha: .5;
+  --glass-blur: 16px;
+  --glass-stroke: rgba(240, 222, 180, .12);
+
+  --radius-small: 10px;
+  --radius-medium: 14px;
+  --radius-large: 22px;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+
+  /* live design-panel knobs */
+  --dock-base: 154px;   /* master value; compact screens scale by --k */
+  --card-s: 1;          /* card scale (0.8–1.15) */
+  --hud-s: 1;           /* HUD scale (0.8–1.2) */
+
+  --serif: Georgia, "Times New Roman", serif;
+  --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+
+/* ==========================================================
+   2. PAGE SHELL (outside the phones)
+   ========================================================== */
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  min-height: 100vh;
+  background: radial-gradient(120% 90% at 50% 0%, #1A211E 0%, #0B0F0D 70%);
+  color: #E9E3D2;
+  font-family: var(--sans);
+}
+
+.page-head {
+  text-align: center;
+  padding: 28px 16px 8px;
+}
+.page-head h1 {
+  margin: 0;
+  font-family: var(--serif);
+  font-weight: 600;
+  font-size: 26px;
+  letter-spacing: .28em;
+  color: var(--text-primary);
+}
+.page-head p {
+  margin: 8px 0 0;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.panel {
+  max-width: 980px;
+  margin: 16px auto 0;
+  padding: 0 16px;
+}
+.panel summary {
+  cursor: pointer;
+  font-size: 13px;
+  letter-spacing: .14em;
+  text-transform: uppercase;
+  color: var(--brass-base);
+  padding: 10px 0;
+  user-select: none;
+}
+.panel-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 12px;
+  padding-bottom: 12px;
+}
+.panel fieldset {
+  margin: 0;
+  border: 1px solid rgba(240, 222, 180, .1);
+  border-radius: var(--radius-medium);
+  padding: 10px 14px 12px;
+  display: grid;
+  gap: 8px;
+  font-size: 13px;
+}
+.panel legend {
+  font-size: 11px;
+  letter-spacing: .14em;
+  text-transform: uppercase;
+  color: var(--text-secondary);
+  padding: 0 6px;
+}
+.panel label {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 8px;
+}
+.panel label.check { grid-template-columns: auto 1fr; }
+.panel input[type="range"] { grid-column: 1 / -1; width: 100%; accent-color: var(--brass-base); }
+.panel output { color: var(--brass-bright); font-variant-numeric: tabular-nums; font-size: 12px; }
+.panel select {
+  background: #14231E; color: var(--text-primary);
+  border: 1px solid rgba(240, 222, 180, .18); border-radius: 8px; padding: 4px 8px;
+}
+
+.stage {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: flex-start;
+  gap: 44px 40px;
+  padding: 24px 16px 60px;
+}
+.device-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
+}
+.device-label {
+  text-align: center;
+  font-size: 12px;
+  letter-spacing: .1em;
+  color: var(--text-secondary);
+}
+.device-label b { color: var(--text-primary); font-weight: 600; }
+.readout {
+  font-size: 11px;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  min-height: 14px;
+}
+
+/* the phone: container for responsive rules, bezel is a ring shadow (doesn't steal screen size) */
+.device {
+  position: relative;
+  flex: none;
+  border-radius: 30px;
+  box-shadow: 0 0 0 8px #070908, 0 0 0 9px rgba(245, 238, 220, .07), 0 30px 60px rgba(0, 0, 0, .55);
+  container-type: size;
+}
+.screen {
+  --k: 1;
+  --cw: calc(68px * var(--card-s) * var(--k));
+  --ch: calc(96px * var(--card-s) * var(--k));
+  --dock-h: calc(var(--dock-base) * var(--k));
+
+  position: absolute;
+  inset: 0;
+  border-radius: 30px;
+  overflow: hidden;
+  color: var(--text-primary);
+  font-family: var(--sans);
+  user-select: none;
+}
+/* short phones: tighten the vertical rhythm of the bottom zone only */
+@container (max-height: 700px) {
+  .screen { --k: .86; }
+}
+
+/* ==========================================================
+   3. FELT — CSS-only simulation
+   ========================================================== */
+.felt {
+  position: absolute;
+  inset: 0;
+  background:
+    radial-gradient(120% 80% at 50% 38%, var(--felt-light) 0%, var(--felt-base) 42%, var(--felt-deep) 100%);
+  box-shadow: inset 0 0 90px rgba(0, 0, 0, .45);
+}
+.felt::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  opacity: .35;
+  mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 .5 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+}
+.no-felt-texture .felt::after { display: none; }
+
+/* ==========================================================
+   4. SMOKED EMERALD GLASS
+   ========================================================== */
+.glass {
+  background: rgba(var(--glass-emerald), var(--glass-alpha));
+  -webkit-backdrop-filter: blur(var(--glass-blur));
+  backdrop-filter: blur(var(--glass-blur));
+  border: 1px solid var(--glass-stroke);
+  border-radius: var(--radius-medium);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, .22), inset 0 1px 0 rgba(255, 240, 210, .12);
+  color: var(--text-primary);
+}
+.glass-modal {
+  background: rgba(var(--glass-emerald), .76);
+  -webkit-backdrop-filter: blur(24px);
+  backdrop-filter: blur(24px);
+  border: 1px solid var(--glass-stroke);
+  border-radius: var(--radius-large);
+  box-shadow: 0 24px 48px rgba(0, 0, 0, .45), inset 0 1px 0 rgba(255, 240, 210, .14);
+}
+
+/* ==========================================================
+   5. MAHOGANY DOCK — the signature physical object
+   ========================================================== */
+.dock {
+  position: absolute;
+  left: -2px;
+  right: -2px;
+  bottom: 0;
+  height: var(--dock-h);
+  z-index: 2;
+  /* shallow crown: wide, low elliptical top corners */
+  border-radius: 150px 150px 0 0 / 26px 26px 0 0;
+  background:
+    repeating-linear-gradient(96deg, rgba(0, 0, 0, .10) 0 1px, transparent 1px 9px),
+    repeating-linear-gradient(84deg, rgba(255, 200, 150, .035) 0 2px, transparent 2px 13px),
+    linear-gradient(180deg, var(--mahogany-hi) 0, var(--mahogany-base) 22%, var(--mahogany-deep) 100%);
+  box-shadow: inset 0 1px 0 var(--brass-dim), 0 -10px 24px rgba(0, 0, 0, .35);
+}
+.no-dock .dock { display: none; }
+
+/* ==========================================================
+   6. TOP BAR — only the controls are glass
+   ========================================================== */
+.topbar {
+  position: absolute;
+  top: 28px;
+  left: 12px;
+  right: 12px;
+  height: 40px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  z-index: 5;
+}
+.brand {
+  margin: 0;
+  padding-left: .32em;
+  font-family: var(--serif);
+  font-weight: 600;
+  font-size: 17px;
+  letter-spacing: .32em;
+  color: var(--text-primary);
+}
+.ctl {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font: 500 20px/1 var(--sans);
+  color: var(--text-primary);
+  padding: 0;
+  cursor: pointer;
+}
+
+/* ==========================================================
+   7. HUDs — compact smoked glass, active state
+   ========================================================== */
+.hud {
+  position: absolute;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 44px;
+  padding: 0 12px 0 6px;
+  overflow: hidden;
+  white-space: nowrap;
+  zoom: var(--hud-s);
+}
+.avatar {
+  width: 30px;
+  height: 30px;
+  flex: none;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font: 700 11px/1 var(--sans);
+  letter-spacing: .02em;
+  color: var(--text-primary);
+  background: radial-gradient(circle at 35% 30%, #3F7A67, #173E33);
+  border: 1px solid rgba(240, 222, 180, .22);
+  transition: box-shadow .4s ease;
+}
+.name { font: 600 13px/1 var(--sans); }
+.score {
+  margin-left: auto;
+  font: 700 15px/1 var(--sans);
+  font-variant-numeric: tabular-nums;
+}
+
+.north {
+  top: 78px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 152px;
+}
+.local {
+  left: 50%;
+  transform: translateX(-50%);
+  width: 144px;
+  height: 36px;
+  bottom: calc(var(--dock-h) + var(--ch) - 4px);
+  padding: 0 12px 0 6px;
+}
+.local .avatar, .north .avatar { width: 28px; height: 28px; }
+
+/* edge-mounted: deliberately bleed 8px past the screen edge */
+.edge {
+  width: 72px;
+  height: 56px;
+  top: 92px;
+  flex-direction: column;
+  justify-content: center;
+  gap: 3px;
+  padding: 4px;
+  text-align: center;
+}
+.edge .avatar { width: 24px; height: 24px; font-size: 9px; }
+.edge.west { left: -56px; }
+.edge.east { right: -56px; }
+.edge .name { font-size: 11px; }
+.edge .sub { font: 500 10px/1 var(--sans); color: var(--text-secondary); }
+
+.hud.active {
+  border-color: rgba(214, 172, 96, .6);
+  box-shadow: 0 8px 20px rgba(0, 0, 0, .22), 0 0 14px rgba(214, 172, 96, .14), inset 0 1px 0 rgba(255, 240, 210, .12);
+}
+.hud.active .avatar {
+  box-shadow: 0 0 0 1.5px var(--brass-base), 0 0 10px rgba(214, 172, 96, .25);
+}
+.hud.active::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(100deg, transparent 30%, rgba(255, 226, 160, .18) 50%, transparent 70%);
+  transform: translateX(-120%);
+  animation: sweep 1.4s ease-out 1 forwards;
+}
+@keyframes sweep { to { transform: translateX(120%); } }
+
+/* status chip */
+.status {
+  position: absolute;
+  z-index: 4;
+  top: 132px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 136px;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border-radius: 999px;
+  font: 700 11px/1 var(--sans);
+  letter-spacing: .08em;
+  zoom: var(--hud-s);
+}
+.status .suit-red { color: #E0695F; }
+
+/* ==========================================================
+   8. PLAY FIELD — felt only, no panel
+   ========================================================== */
+.play {
+  position: absolute;
+  z-index: 1;
+  top: 172px;
+  left: 48px;
+  right: 48px;
+  bottom: calc(var(--dock-h) + var(--ch) + 40px);
+}
+.trick-ring {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 96px;
+  height: 96px;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  border: 1px solid rgba(201, 164, 98, .12);
+  background: radial-gradient(circle, rgba(0, 0, 0, .14), transparent 70%);
+}
+
+/* ==========================================================
+   9. PLAYING CARDS — ivory, highest contrast on the table
+   ========================================================== */
+.card {
+  position: absolute;
+  width: var(--cw);
+  height: var(--ch);
+  border-radius: 7px;
+  background: linear-gradient(170deg, var(--card-ivory) 0%, var(--card-ivory-deep) 100%);
+  color: var(--card-ink);
+  box-shadow: 0 1px 0 rgba(0, 0, 0, .2), 0 6px 14px rgba(0, 0, 0, .35);
+  border: 1px solid rgba(0, 0, 0, .12);
+}
+.card.red { color: var(--card-red); }
+.idx {
+  position: absolute;
+  left: 5%;
+  top: 6%;
+  font-family: var(--sans);
+  font-weight: 800;
+  font-size: calc(var(--cw) * .21);
+  line-height: 1;
+  text-align: center;
+  display: grid;
+  gap: 1px;
+}
+.idx.br { top: auto; left: auto; bottom: 6%; right: 5%; transform: rotate(180deg); }
+.pip {
+  position: absolute;
+  left: 50%;
+  top: 52%;
+  transform: translate(-50%, -50%);
+  font-family: var(--sans);
+  font-size: calc(var(--cw) * .46);
+  line-height: 1;
+}
+
+/* played-card placeholders around the trick center */
+.slot.n { left: 50%; top: 12px; transform: translateX(-50%) rotate(-1.5deg); }
+.slot.s { left: 50%; bottom: 12px; transform: translateX(-50%) rotate(1deg); }
+.slot.w { left: 22px; top: 50%; transform: translateY(-50%) rotate(2deg); }
+.slot.e { right: 22px; top: 50%; transform: translateY(-50%) rotate(-1deg); }
+
+/* ==========================================================
+   10. HAND — 13 overlapping cards, lift on select
+   ========================================================== */
+.hand {
+  position: absolute;
+  z-index: 3;
+  left: 16px;
+  right: 16px;
+  bottom: calc(var(--dock-h) - 14px);
+  height: calc(var(--ch) + 16px);
+}
+.fan {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  margin: 0 auto;
+  height: var(--ch);
+}
+.fan .card {
+  cursor: pointer;
+  transition: transform .2s ease;
+}
+.fan .card.selected { transform: translateY(calc(-14px * var(--k))); }
+
+/* ==========================================================
+   11. MODAL PREVIEW (developer toggle only)
+   ========================================================== */
+.modal {
+  display: none;
+  position: absolute;
+  z-index: 30;
+  left: 50%;
+  top: 42%;
+  transform: translate(-50%, -50%);
+  width: min(280px, calc(100% - 48px));
+  padding: 20px 18px;
+  text-align: center;
+}
+.show-modal .modal { display: block; }
+.modal h2 {
+  margin: 0;
+  font-family: var(--serif);
+  font-weight: 600;
+  font-size: 20px;
+  letter-spacing: .2em;
+}
+.modal p { margin: 8px 0 16px; font-size: 12px; color: var(--text-secondary); }
+.modal .actions { display: flex; gap: 10px; justify-content: center; }
+.btn {
+  flex: 1;
+  height: 36px;
+  border-radius: var(--radius-small);
+  border: 1px solid var(--glass-stroke);
+  font: 600 12px/1 var(--sans);
+  color: var(--text-primary);
+  background: rgba(255, 255, 255, .04);
+  cursor: pointer;
+}
+.btn.primary { border-color: rgba(214, 172, 96, .55); color: var(--brass-bright); }
+
+/* ==========================================================
+   12. DESIGN OVERLAYS — layout guides, safe areas, boxes
+   ========================================================== */
+.safe {
+  display: none;
+  position: absolute;
+  left: 0;
+  right: 0;
+  z-index: 50;
+  pointer-events: none;
+  background: repeating-linear-gradient(45deg, rgba(255, 70, 70, .22) 0 4px, transparent 4px 8px);
+}
+.safe-top { top: 0; height: 24px; }
+.safe-bottom { bottom: 0; height: 20px; }
+.show-safe .safe { display: block; }
+
+.show-guides .guide-box {
+  outline: 1px dashed rgba(120, 220, 255, .7);
+  outline-offset: -1px;
+}
+.show-guides .guide-box::before {
+  content: attr(data-label);
+  position: absolute;
+  left: 3px;
+  top: 2px;
+  z-index: 60;
+  padding: 1px 4px;
+  font: 700 8px/1.2 var(--sans);
+  letter-spacing: .08em;
+  color: #BDEFFF;
+  background: rgba(0, 0, 0, .55);
+  border-radius: 3px;
+  pointer-events: none;
+  white-space: nowrap;
+}
+.show-boxes .hud,
+.show-boxes .hand,
+.show-boxes .fan .card {
+  outline: 1px solid rgba(255, 90, 90, .7);
+  outline-offset: -1px;
+}
+</style>
+</head>
+<body>
+
+<header class="page-head">
+  <h1>WORLD OF CARDS</h1>
+  <p>Gameplay Geometry Prototype v1 · lock layout before final asset production</p>
+</header>
+
+<details class="panel" open>
+  <summary>Design panel</summary>
+  <div class="panel-grid">
+    <fieldset>
+      <legend>Overlays</legend>
+      <label class="check"><input type="checkbox" id="t-guides"> Layout guides</label>
+      <label class="check"><input type="checkbox" id="t-safe"> Safe areas</label>
+      <label class="check"><input type="checkbox" id="t-boxes"> HUD bounding boxes</label>
+      <label class="check"><input type="checkbox" id="t-modal"> Glass modal preview</label>
+    </fieldset>
+
+    <fieldset>
+      <legend>Materials</legend>
+      <label class="check"><input type="checkbox" id="t-felt" checked> Felt texture</label>
+      <label class="check"><input type="checkbox" id="t-dock" checked> Mahogany dock</label>
+      <label>Glass opacity <output id="o-glass"></output>
+        <input type="range" id="r-glass" min=".3" max=".8" step=".01" value=".5"></label>
+      <label>Glass blur <output id="o-blur"></output>
+        <input type="range" id="r-blur" min="8" max="28" step="1" value="16"></label>
+    </fieldset>
+
+    <fieldset>
+      <legend>Scale &amp; state</legend>
+      <label>HUD scale <output id="o-hud"></output>
+        <input type="range" id="r-hud" min=".8" max="1.2" step=".01" value="1"></label>
+      <label>Card scale <output id="o-card"></output>
+        <input type="range" id="r-card" min=".8" max="1.15" step=".01" value="1"></label>
+      <label>Dock height <output id="o-dock"></output>
+        <input type="range" id="r-dock" min="120" max="180" step="1" value="154"></label>
+      <label>Active player
+        <select id="s-active">
+          <option value="N">North</option>
+          <option value="E">East</option>
+          <option value="S" selected>South (you)</option>
+          <option value="W">West</option>
+        </select>
+      </label>
+    </fieldset>
+  </div>
+</details>
+
+<main class="stage" id="stage"></main>
+
+<script>
+/* ----------------------------------------------------------
+   Sample data
+   ---------------------------------------------------------- */
+const HAND = [
+  { r: 'A', s: '♠' }, { r: 'K', s: '♥' }, { r: 'Q', s: '♣' }, { r: 'J', s: '♦' },
+  { r: '10', s: '♠' }, { r: '9', s: '♥' }, { r: '8', s: '♣' }, { r: '7', s: '♦' },
+  { r: '6', s: '♠' }, { r: '5', s: '♥' }, { r: '4', s: '♣' }, { r: '3', s: '♦' },
+  { r: '2', s: '♠' }
+];
+const SELECTED_INDEX = 6;
+const SLOTS = [
+  { cls: 'n', card: { r: '9', s: '♥' } },
+  { cls: 'w', card: { r: 'K', s: '♣' } },
+  { cls: 'e', card: { r: '2', s: '♦' } },
+  { cls: 's', card: { r: 'Q', s: '♦' } }
+];
+const DEVICES = [
+  { w: 360, h: 640, label: 'A', note: 'Short' },
+  { w: 360, h: 800, label: 'B', note: 'Master reference' },
+  { w: 412, h: 915, label: 'C', note: 'Tall' }
+];
+const TARGET_ADV_RATIO = 21.5 / 68; // reference advance ÷ reference card width
+
+/* ----------------------------------------------------------
+   Markup builders — every device uses the same layout logic
+   ---------------------------------------------------------- */
+function cardHTML(c, extraClass = '') {
+  const red = c.s === '♥' || c.s === '♦';
+  return `<div class="card ${red ? 'red' : ''} ${extraClass}">
+    <span class="idx"><span>${c.r}</span><span>${c.s}</span></span>
+    <span class="pip">${c.s}</span>
+    <span class="idx br"><span>${c.r}</span><span>${c.s}</span></span>
+  </div>`;
+}
+
+function screenHTML() {
+  const slots = SLOTS.map(sl => cardHTML(sl.card, `slot ${sl.cls}`)).join('');
+  const hand = HAND.map((c, i) => cardHTML(c, i === SELECTED_INDEX ? 'selected' : '')).join('');
+  return `
+    <div class="felt"></div>
+    <div class="safe safe-top"></div>
+    <div class="safe safe-bottom"></div>
+
+    <header class="topbar guide-box" data-label="TOP">
+      <button class="glass ctl" aria-label="Back">‹</button>
+      <h2 class="brand">BATAK</h2>
+      <button class="glass ctl" aria-label="More">⋯</button>
+    </header>
+
+    <div class="hud north glass guide-box" data-label="NORTH HUD" data-seat="N">
+      <span class="avatar">A2</span>
+      <span class="name">AI 2</span>
+      <span class="score">0</span>
+    </div>
+
+    <div class="status glass guide-box" data-label="GAME STATUS">
+      <span class="suit-red">♥</span><span>CONTRACT 7</span>
+    </div>
+
+    <section class="play guide-box" data-label="PLAY FIELD">
+      <div class="trick-ring"></div>
+      ${slots}
+      <div class="hud edge west glass guide-box" data-label="EDGE HUD" data-seat="W">
+        <span class="avatar">A3</span>
+        <span class="name">AI 3</span>
+        <span class="sub">2 tricks</span>
+      </div>
+      <div class="hud edge east glass guide-box" data-label="EDGE HUD" data-seat="E">
+        <span class="avatar">A1</span>
+        <span class="name">AI 1</span>
+        <span class="sub">1 trick</span>
+      </div>
+    </section>
+
+    <div class="hud local glass guide-box" data-label="LOCAL HUD" data-seat="S">
+      <span class="avatar">You</span>
+      <span class="name">YOU</span>
+      <span class="score">2</span>
+    </div>
+
+    <div class="hand guide-box" data-label="HAND AREA">
+      <div class="fan">${hand}</div>
+    </div>
+
+    <div class="dock guide-box" data-label="DOCK"></div>
+
+    <div class="modal glass-modal">
+      <h2>CONTRACT</h2>
+      <p>Trump ♥ · take 7 tricks<br>Preview only — not shown by default</p>
+      <div class="actions">
+        <button class="btn">Pass</button>
+        <button class="btn primary">Confirm</button>
+      </div>
+    </div>`;
+}
+
+function buildStage() {
+  const stage = document.getElementById('stage');
+  stage.innerHTML = DEVICES.map(d => `
+    <div class="device-wrap">
+      <div class="device-label"><b>${d.label} · ${d.w} × ${d.h}</b> — ${d.note}</div>
+      <div class="device" style="width:${d.w}px;height:${d.h}px">
+        <div class="screen">${screenHTML()}</div>
+      </div>
+      <div class="readout"></div>
+    </div>`).join('');
+}
+
+/* ----------------------------------------------------------
+   Hand fit: keep all 13 cards inside the 16px gutters.
+   Advance = reference ratio, capped at +20%, tightened if needed.
+   ---------------------------------------------------------- */
+function fitHands() {
+  document.querySelectorAll('.device-wrap').forEach(wrap => {
+    const screen = wrap.querySelector('.screen');
+    const fan = screen.querySelector('.fan');
+    const cards = [...fan.querySelectorAll('.card')];
+    const cw = cards[0].offsetWidth;
+    const avail = screen.clientWidth - 32;
+    const target = cw * TARGET_ADV_RATIO;
+    const adv = Math.min(target * 1.2, (avail - cw) / (cards.length - 1));
+
+    fan.style.width = (cw + (cards.length - 1) * adv) + 'px';
+    cards.forEach((el, i) => {
+      el.style.left = (i * adv) + 'px';
+      el.style.zIndex = i + 1; // later cards overlap earlier ones, so every left corner stays visible
+    });
+
+    const compressed = adv < target * .95;
+    wrap.querySelector('.readout').textContent =
+      `card ${cw}×${cards[0].offsetHeight} · overlap ${adv.toFixed(1)} px${compressed ? ' · compressed to fit' : ''}`;
+  });
+}
+
+/* ----------------------------------------------------------
+   Active player cycle (N / E / S / W), all devices at once
+   ---------------------------------------------------------- */
+function setActive(seat) {
+  document.querySelectorAll('[data-seat]').forEach(el => {
+    el.classList.remove('active');
+  });
+  // reflow so the sweep animation restarts
+  void document.body.offsetWidth;
+  document.querySelectorAll(`[data-seat="${seat}"]`).forEach(el => el.classList.add('active'));
+}
+
+/* ----------------------------------------------------------
+   Hand interaction: tap a card to select it (single select)
+   ---------------------------------------------------------- */
+document.getElementById('stage').addEventListener('click', e => {
+  const card = e.target.closest('.fan .card');
+  if (!card) return;
+  const fan = card.parentElement;
+  fan.querySelectorAll('.card').forEach(c => c.classList.remove('selected'));
+  card.classList.add('selected');
+});
+
+/* ----------------------------------------------------------
+   Design panel wiring — each control writes a root variable
+   or class, so all three devices update together
+   ---------------------------------------------------------- */
+const root = document.documentElement;
+
+function bindRange(id, outId, apply, fmt) {
+  const input = document.getElementById(id);
+  const out = document.getElementById(outId);
+  const update = () => {
+    apply(input.value);
+    out.textContent = fmt(input.value);
+    fitHands();
+  };
+  input.addEventListener('input', update);
+  update();
+}
+
+function bindToggle(id, cls, onChange) {
+  const input = document.getElementById(id);
+  const update = () => {
+    document.body.classList.toggle(cls, input.checked);
+    if (onChange) onChange(input.checked);
+  };
+  input.addEventListener('change', update);
+  update();
+}
+
+bindRange('r-glass', 'o-glass', v => root.style.setProperty('--glass-alpha', v), v => (+v).toFixed(2));
+bindRange('r-blur', 'o-blur', v => root.style.setProperty('--glass-blur', v + 'px'), v => v + 'px');
+bindRange('r-hud', 'o-hud', v => root.style.setProperty('--hud-s', v), v => Math.round(v * 100) + '%');
+bindRange('r-card', 'o-card', v => root.style.setProperty('--card-s', v), v => Math.round(v * 100) + '%');
+bindRange('r-dock', 'o-dock', v => root.style.setProperty('--dock-base', v + 'px'), v => v + 'px');
+
+bindToggle('t-guides', 'show-guides');
+bindToggle('t-safe', 'show-safe');
+bindToggle('t-boxes', 'show-boxes');
+bindToggle('t-modal', 'show-modal');
+// these two are "on" toggles, but the CSS hooks are "no-*" classes, so invert on write
+function bindInverted(id, cls) {
+  const input = document.getElementById(id);
+  const update = () => document.body.classList.toggle(cls, !input.checked);
+  input.addEventListener('change', update);
+  update();
+}
+bindInverted('t-felt', 'no-felt-texture');
+bindInverted('t-dock', 'no-dock');
+
+const seatSelect = document.getElementById('s-active');
+seatSelect.addEventListener('change', () => setActive(seatSelect.value));
+
+/* ----------------------------------------------------------
+   Boot
+   ---------------------------------------------------------- */
+buildStage();
+setActive(seatSelect.value);
+fitHands();
+window.addEventListener('resize', fitHands);
+</script>
+</body>
+</html>

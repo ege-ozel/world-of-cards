@@ -3,6 +3,7 @@ import { StyleSheet, View } from 'react-native';
 import type { Card } from '@world-of-cards/engine';
 import type { BatakState } from '@world-of-cards/engine/games/batak';
 import { PlayingCard, CARD_DIMS } from '@world-of-cards/ui';
+import { WOC_CARD_BACK_IMAGE } from '../../../table/worldOfCardsMaterials';
 
 // The 4-card kitty is dealt face-down into a real 'kitty' zone as part of the initial deal
 // (packages/engine/src/games/batak/rules.ts:52,180) and sits there untouched through bidding
@@ -33,7 +34,7 @@ export function KittyPile({ cards }: { cards: Card[] }) {
     <View style={styles.pile} testID="kitty-pile">
       {cards.map((card, i) => (
         <View key={card.id} style={i === 0 ? undefined : { marginTop: -PILE_OVERLAP_PX }}>
-          <PlayingCard card={card} faceDown size="small" />
+          <PlayingCard card={card} faceDown size="small" backImage={WOC_CARD_BACK_IMAGE} />
         </View>
       ))}
     </View>

@@ -29,6 +29,9 @@ export interface PlayerBadgeProps {
   // Width-constrained seats (the 96dp side seats in a 4-player table) need a smaller avatar/pill
   // and tighter spacing so the name/status text still fits without wrapping onto several lines.
   compact?: boolean;
+  // 'worldOfCards' swaps in the approved medallion avatar for this seat (nameplate artwork stays the
+  // same). Batak opts in; Pişti and Pis Yedili keep 'legacy' until they adopt the same material set.
+  materials?: 'legacy' | 'worldOfCards';
 }
 
 // normal: wider than the pre-2026-08-22 96 — grown by exactly AVATAR_OVERLAP so the avatar has
@@ -49,7 +52,7 @@ const PILL_HEIGHT_SCALE_COMPACT = 1.05;
 // overlap, "entering" the nameplate rather than just sitting beside it.
 const AVATAR_OVERLAP = 32;
 
-export function PlayerBadge({ name, statusText, isHuman, compact }: PlayerBadgeProps) {
+export function PlayerBadge({ name, statusText, isHuman, compact, materials = 'legacy' }: PlayerBadgeProps) {
   const label = `${name} · ${statusText}`;
 
   if (compact) {
@@ -57,7 +60,7 @@ export function PlayerBadge({ name, statusText, isHuman, compact }: PlayerBadgeP
     const pillHeight = (pillWidth / SIDE_NAMEPLATE_GLOW_ASPECT_RATIO) * PILL_HEIGHT_SCALE_COMPACT;
     return (
       <View style={styles.badgeColumn}>
-        <PlayerAvatar accent={isHuman} size="small" />
+        <PlayerAvatar accent={isHuman} size="small" materials={materials} />
         <View style={[styles.pill, { width: pillWidth, height: pillHeight }]}>
           <Image
             source={SIDE_NAMEPLATE_GLOW_IMAGE}
@@ -82,7 +85,7 @@ export function PlayerBadge({ name, statusText, isHuman, compact }: PlayerBadgeP
   return (
     <View style={styles.badgeRow}>
       <View style={styles.avatarOverlap}>
-        <PlayerAvatar accent={isHuman} size="normal" />
+        <PlayerAvatar accent={isHuman} size="normal" materials={materials} />
       </View>
       <View style={[styles.pill, styles.pillRow, { width: pillWidth, height: pillHeight, marginLeft: -AVATAR_OVERLAP }]}>
         <Image

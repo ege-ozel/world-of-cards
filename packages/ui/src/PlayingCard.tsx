@@ -55,6 +55,9 @@ export interface PlayingCardProps {
   // docs/superpowers/specs/2026-08-05-batak-trick-resize-design.md). Defaults to 1 (no-op), so
   // every existing caller is byte-identical.
   contentScale?: number;
+  // Face-down back art override. Omitted = the shared default back (CARD_BACK_IMAGE), so every
+  // existing caller is unchanged; Batak passes its own burgundy back without touching Pişti's.
+  backImage?: ImageSourcePropType;
 }
 
 const RED_SUITS: Suit[] = ["hearts", "diamonds"];
@@ -447,6 +450,7 @@ function PlayingCardComponent({
   borders = DEFAULT_BORDERS,
   overlayImage,
   contentScale = 1,
+  backImage,
 }: PlayingCardProps) {
   const isSmall = size === "small";
   const dims = isSmall ? styles.small : styles.normal;
@@ -467,7 +471,7 @@ function PlayingCardComponent({
         borders={BACK_BORDERS}>
         <Image
           testID="playing-card-back-art"
-          source={CARD_BACK_IMAGE}
+          source={backImage ?? CARD_BACK_IMAGE}
           resizeMode="stretch"
           style={styles.backArt}
         />

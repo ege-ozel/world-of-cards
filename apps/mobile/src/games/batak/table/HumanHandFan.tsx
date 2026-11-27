@@ -2,7 +2,6 @@ import React from "react";
 import { StyleSheet, View } from "react-native";
 import type { Card, Suit } from "@world-of-cards/engine";
 import { compareRanks } from "@world-of-cards/engine/games/batak";
-import { CARD_DIMS } from "@world-of-cards/ui";
 import { BatakHandCard } from "./BatakHandCard";
 import type { useCardMotion } from "../../../table/useCardMotion";
 import {
@@ -24,8 +23,7 @@ import {
 import { railAngleStepDeg, railAngles, railPosition } from "../../../table/railFan";
 import type { RailAngleConfig } from "../../../table/railFan";
 import { useDevTuningStore } from "../../../state/devTuningStore";
-
-const HUMAN_CARD_HEIGHT = CARD_DIMS.normal.height;
+import { HAND_ROW_OVERLAP_BASE_PX, useBatakHandGeometry } from "./batakGeometry";
 
 // The bottom hand row overlaps the top row instead of sitting below it with a gap, so the two
 // rows read as one imbricated fan rather than two stacked blocks. Tuned live against real
@@ -34,32 +32,20 @@ const HUMAN_CARD_HEIGHT = CARD_DIMS.normal.height;
 // Same value for both Standard and compact/gömmeli modes (batakRailFan.ts's radius/spacing/arc
 // tuning differs per mode instead). Exported: BatakTable's own HandFrame-positioning math needs to
 // know how far the two rows overlap to compute where the fan's top-row peak sits.
-export const HAND_ROW_OVERLAP_PX = 40;
-
-// Total footprint of the two-row fan (top row's full height, plus the bottom row's additional
-// visible height once the overlap above is applied) — given explicitly to styles.handFan since its
-// children are absolutely positioned (see BatakHandCard) and can't contribute to an auto-computed
-// parent height the way normal-flow children would.
-const HAND_FAN_HEIGHT = HUMAN_CARD_HEIGHT + (HUMAN_CARD_HEIGHT - HAND_ROW_OVERLAP_PX);
+// Base (unscaled) overlap. The rendered overlap is this times batakGeometry's cardScale — see
+// batakGeometry.ts's HAND_ROW_OVERLAP_BASE_PX.
+export const HAND_ROW_OVERLAP_PX = HAND_ROW_OVERLAP_BASE_PX;
 
 // The played card's brief "lift-off" leg before it hands off to the elevated trick-center travel
 // animation (BatakScreen.tsx/TrickCenter.tsx) — see
-// docs/superpowers/specs/2026-07-22-batak-play-travel-local-departure-design.md. Moving up by a
-// full card height guarantees it fully clears the row's own vertical band (same-row neighbors
-// paint over it purely by later render-order, regardless of vertical position), so by the time
-// TrickCenter's globally-elevated TravelCard takes over, there's no longer any hand content left
-// to visually "pop" in front of.
-export const LOCAL_DEPARTURE_DISTANCE = HUMAN_CARD_HEIGHT;
+// docs/superpowers/specs/2026-07-22-batak-play-travel-local-departure-design.md. The distance is
+// one full visual card height (batakGeometry's departureDistance), so the card fully clears its
+// own row's stacking band before TrickCenter's TravelCard takes over.
 export const LOCAL_DEPARTURE_DURATION_MS = 200;
 
-// How far a selected card is pushed outward along its own rail angle (railPosition's extraRadius —
-// never sideways along the rail). 2.5x SelectableCard's own pre-migration default (16px) — Batak-
-// only override, see docs/superpowers/specs/2026-07-17-batak-deal-selection-and-trick-motion-
-// polish-design.md section C. No BatakTable compensation is needed for this anymore: the played
-// card's travel-origin now reads the motion registry's real committed position directly (which
-// already includes the lift), rather than measuring an unlifted node and subtracting this
-// constant back out.
-export const SELECTED_LIFT_DISTANCE = 40;
+// The selection lift itself lives in batakGeometry (selectedLiftPx), scaled with the hand card.
+// Originally 2.5x SelectableCard's own pre-migration default (16px) — see
+// docs/superpowers/specs/2026-07-17-batak-deal-selection-and-trick-motion-polish-design.md section C.
 
 const HAND_SUIT_ORDER = ["hearts", "spades", "diamonds", "clubs"] as const;
 
@@ -68,9 +54,12 @@ const HAND_SUIT_ORDER = ["hearts", "spades", "diamonds", "clubs"] as const;
 // Always the Standard config, matching pre-rewrite behavior — BatakTable's existing call site
 // doesn't pass `compact` (see docs/superpowers/plans/2026-07-30-batak-hand-fan-demo08-migration.md
 // Task 5 Step 1).
-export function handCardRotationDeg(indexInRow: number, rowCount: number): number {
-  const angleStepDeg = railAngleStepDeg(STANDARD_RAIL_CONFIG, rowCount);
-  const angles = railAngles(rowCount, angleStepDeg, STANDARD_RAIL_CONFIG.maxRotationDeg);
+// cardScale must match the scale the hand is actually rendered at (useBatakHandGeometry().cardScale),
+// since the rail's spacing is scaled with the card.
+export function handCardRotationDeg(indexInRow: number, rowCount: number, cardScale = 1): number {
+  const config = { ...STANDARD_RAIL_CONFIG, spacingPx: STANDARD_RAIL_CONFIG.spacingPx * cardScale };
+  const angleStepDeg = railAngleStepDeg(config, rowCount);
+  const angles = railAngles(rowCount, angleStepDeg, config.maxRotationDeg);
   return angles[indexInRow] ?? 0;
 }
 
@@ -100,19 +89,19 @@ export interface HandSlot {
 
 // Each row is its own independent rail (batakRailFan.ts's STANDARD_RAIL_CONFIG/
 // COMPACT_RAIL_CONFIG), with the bottom row's pivot offset down by the imbrication amount above.
-// extraRadius (0 for resting, SELECTED_LIFT_DISTANCE for the selection lift) pushes the card
+// extraRadius (0 for resting, selectedLiftPx for the selection lift) pushes the card
 // straight out along its own angle — see railPosition's own doc comment.
 function slotPosition(
   slot: HandSlot,
   config: RailAngleConfig,
   extraRadius: number,
+  rowYOffset: number,
 ): { x: number; y: number; angleDeg: number } {
   const angleStepDeg = railAngleStepDeg(config, slot.rowCount);
   const angles = railAngles(slot.rowCount, angleStepDeg, config.maxRotationDeg);
   const angleDeg = angles[slot.indexInRow] ?? 0;
   const pos = railPosition(angleDeg, config.radius, extraRadius);
-  const rowYOffset = slot.row === "top" ? 0 : HUMAN_CARD_HEIGHT - HAND_ROW_OVERLAP_PX;
-  return { x: pos.x, y: pos.y + rowYOffset, angleDeg };
+  return { x: pos.x, y: pos.y + (slot.row === "top" ? 0 : rowYOffset), angleDeg };
 }
 
 // Renders every human-hand card (both rows) under one shared parent — a lifted bottom-row card
@@ -176,6 +165,8 @@ export function HumanHandFan({
   const devTopOffsetY = useDevTuningStore((s) => s.topOffsetY);
   const devBottomOffsetX = useDevTuningStore((s) => s.bottomOffsetX);
   const devBottomOffsetY = useDevTuningStore((s) => s.bottomOffsetY);
+  const geometry = useBatakHandGeometry();
+  const scale = geometry.cardScale;
 
   // Resolves each row's real rail config. The per-row overlap/spacing baseline (STANDARD_TOP_
   // OVERLAP/STANDARD_TOP_SPACING and siblings, batakRailFan.ts) always applies first, in every
@@ -194,13 +185,14 @@ export function HumanHandFan({
     const baseSpacing = compact
       ? (row === "top" ? COMPACT_TOP_SPACING : COMPACT_BOTTOM_SPACING)
       : (row === "top" ? STANDARD_TOP_SPACING : STANDARD_BOTTOM_SPACING);
-    if (!__DEV__) return { ...baseConfig, overlap: baseOverlap, spacingPx: baseSpacing };
+    // Spacing is a px value at the reference card size, so it scales with the hand card.
+    if (!__DEV__) return { ...baseConfig, overlap: baseOverlap, spacingPx: baseSpacing * scale };
     const overlap = row === "top" ? devTopOverlap : devBottomOverlap;
     const spacingPx = row === "top" ? devTopSpacingPx : devBottomSpacingPx;
     return {
       ...baseConfig,
       overlap: overlap ?? baseOverlap,
-      spacingPx: spacingPx ?? baseSpacing,
+      spacingPx: (spacingPx ?? baseSpacing) * scale,
       ...(devArcDegrees != null ? { arcDegrees: devArcDegrees } : {}),
     };
   }
@@ -218,20 +210,28 @@ export function HumanHandFan({
     const baseOffsetY = compact
       ? (row === "top" ? COMPACT_TOP_OFFSET_Y : COMPACT_BOTTOM_OFFSET_Y)
       : (row === "top" ? STANDARD_TOP_OFFSET_Y : STANDARD_BOTTOM_OFFSET_Y);
-    if (!__DEV__) return { ...target, y: target.y + baseOffsetY };
+    // Offsets are px at the reference card size, so they scale with the hand card.
+    if (!__DEV__) return { ...target, y: target.y + baseOffsetY * scale };
     const offsetX = (row === "top" ? devTopOffsetX : devBottomOffsetX) ?? 0;
     const offsetY = (row === "top" ? devTopOffsetY : devBottomOffsetY) ?? baseOffsetY;
     if (offsetX === 0 && offsetY === 0) return target;
-    return { ...target, x: target.x + offsetX, y: target.y + offsetY };
+    return { ...target, x: target.x + offsetX * scale, y: target.y + offsetY * scale };
   }
 
   return (
-    <View style={styles.handFan} ref={handFanRef} onLayout={onHandFanLayout} testID="human-hand">
+    <View
+      style={[styles.handFan, { height: geometry.fanHeight }]}
+      ref={handFanRef}
+      onLayout={onHandFanLayout}
+      testID="human-hand">
       {slots.map((slot) => {
         const rowConfig = configForRow(slot.row);
-        const restTarget = applyDevOffset(slotPosition(slot, rowConfig, 0), slot.row);
+        const restTarget = applyDevOffset(
+          slotPosition(slot, rowConfig, 0, geometry.rowYOffset),
+          slot.row,
+        );
         const liftedTarget = applyDevOffset(
-          slotPosition(slot, rowConfig, SELECTED_LIFT_DISTANCE),
+          slotPosition(slot, rowConfig, geometry.selectedLiftPx, geometry.rowYOffset),
           slot.row,
         );
         const isDeparting = departingCard?.cardId === slot.card.id;
@@ -249,11 +249,12 @@ export function HumanHandFan({
             entranceIndex={slot.indexInRow}
             isDeparting={isDeparting}
             departureDeltaX={isDeparting && departingCard ? departingCard.deltaX : 0}
-            localDepartureDistance={LOCAL_DEPARTURE_DISTANCE}
+            localDepartureDistance={geometry.departureDistance}
             localDepartureDurationMs={LOCAL_DEPARTURE_DURATION_MS}
             onDepartureComplete={onDepartureComplete}
             onPress={() => selectCard(slot.card.id)}
             registerMotion={registerHandMotion}
+            cardScale={scale}
           />
         );
       })}
@@ -262,7 +263,7 @@ export function HumanHandFan({
 }
 
 const styles = StyleSheet.create({
-  // Fixed height since every card inside is absolutely positioned (see BatakHandCard) and can't
-  // contribute to an auto-computed height the way normal-flow children would.
-  handFan: { height: HAND_FAN_HEIGHT },
+  // Height is supplied inline from batakGeometry's fanHeight: every card inside is absolutely
+  // positioned (see BatakHandCard) and can't contribute to an auto-computed height.
+  handFan: {},
 });

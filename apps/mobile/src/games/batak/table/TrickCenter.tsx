@@ -14,29 +14,16 @@ import { centerPanelStyles } from "./centerPanelStyles";
 import { suitColor } from "./suitColor";
 import type { PendingBatakPlay, GatheringTrick } from "./types";
 import { TRICK_CARD_SCALE, TRICK_CARD_CONTENT_SCALE } from "./trickCardScale";
+import { useBatakHandGeometry, useBatakTrickSlotOffsets } from "./batakGeometry";
+import { WOC_SMOKED_GLASS } from "../../../table/worldOfCardsMaterials";
 
 export type TrickPosition = "bottom" | SeatPosition;
 
-// Resting offset from dead-center for each seat's slot — small enough (vs. the ~165-195px
-// travel-origin offsets below) that adjacent slots' card rectangles overlap slightly at their
-// inner corners ("loose, corner-touching" per the brainstorming visual companion mockup, chosen
-// over a tighter ~40%-overlap alternative). Base pixel values were tuned by eye against the
-// original full-size trick card, then scaled by TRICK_CARD_SCALE below as a first pass to
-// preserve that same relative overlap at the new, smaller trick-card footprint — re-tune
-// BASE_TRICK_SLOT_OFFSETS directly if the proportional scaling doesn't look right once checked
-// live.
-const BASE_TRICK_SLOT_OFFSETS: Record<TrickPosition, { x: number; y: number }> = {
-  top: { x: 0, y: -38 },
-  bottom: { x: 0, y: 38 },
-  left: { x: -30, y: 0 },
-  right: { x: 30, y: 0 },
-};
-const TRICK_SLOT_OFFSETS: Record<TrickPosition, { x: number; y: number }> = Object.fromEntries(
-  Object.entries(BASE_TRICK_SLOT_OFFSETS).map(([position, offset]) => [
-    position,
-    { x: offset.x * TRICK_CARD_SCALE, y: offset.y * TRICK_CARD_SCALE },
-  ]),
-) as Record<TrickPosition, { x: number; y: number }>;
+// Resting offset from dead-center for each seat's slot now comes from batakGeometry
+// (useBatakTrickSlotOffsets): horizontally ±40px and vertically ±44px at the reference width,
+// widened slightly on wider screens and never tied to height. That gives a compact four-card
+// cluster of roughly 150×180px, with slight overlap between adjacent slots. Previously these were
+// ±30/±38 base values scaled by TRICK_CARD_SCALE (≈±22/±28), which read as too tight.
 
 export function TrickCenter({
   state,
@@ -62,6 +49,12 @@ export function TrickCenter({
   destRef: React.RefObject<View | null>;
   onDestLayout: () => void;
 }) {
+  const TRICK_SLOT_OFFSETS = useBatakTrickSlotOffsets();
+  // The human's hand card is at this scale while it flies into the trick when no local-departure
+  // leg ran first (see the humanPreShrunk branch in slotFor), so the flight starts at the size the
+  // card actually was in the hand.
+  const handCardScale = useBatakHandGeometry().cardScale;
+
   function trickPositionFor(playerId: string): TrickPosition {
     if (playerId === humanPlayerId) return "bottom";
     return seats.find(s => s.playerId === playerId)?.position ?? "top";
@@ -139,12 +132,12 @@ export function TrickCenter({
                 // humanPreShrunk (local-departure ran): held constant — already at
                 // TRICK_CARD_SCALE by the time this component mounts, so no re-interpolation
                 // needed. Otherwise (local-departure skipped, e.g. ENABLE_LOCAL_DEPARTURE off):
-                // the card is still at full size at mount time, so this interpolates 1 →
-                // TRICK_CARD_SCALE itself — the same uniform-within-"normal" interpolation
-                // already proven safe below for AI plays. Without this branch, disabling
-                // local-departure would make the card visibly snap straight to TRICK_CARD_SCALE
+                // the card is still at its hand size at mount time, so this interpolates
+                // handCardScale → TRICK_CARD_SCALE itself — the same uniform-within-"normal"
+                // interpolation already proven safe below for AI plays. Without this branch,
+                // disabling local-departure would make the card visibly snap to the trick size
                 // the instant it starts flying, instead of shrinking smoothly.
-                originScale={humanPreShrunk ? TRICK_CARD_SCALE : 1}
+                originScale={humanPreShrunk ? TRICK_CARD_SCALE : handCardScale}
                 restScale={TRICK_CARD_SCALE}
                 durationMs={pendingPlay?.travelDurationMs}
                 resetKey={card.id}>
@@ -201,7 +194,7 @@ export function TrickCenter({
 
   return (
     <View style={centerPanelStyles.centerPanel}>
-      <View style={centerPanelStyles.trumpRow}>
+      <View style={[centerPanelStyles.trumpRow, styles.trumpChip]}>
         <Text style={centerPanelStyles.centerLine}>Trump:</Text>
         <SuitIcon
           suit={state.trumpSuit!}
@@ -262,6 +255,8 @@ const styles = StyleSheet.create({
   // center-anchored — but worth an explicit look during on-device verification if the center
   // panel reads as having too much reserved empty space around a now-smaller trick.
   trickCross: { width: 200, height: 220, alignSelf: "center" },
+  // Smoked-glass status chip for trump/contract. Sits above the trick cross, never behind the cards.
+  trumpChip: { ...WOC_SMOKED_GLASS, borderRadius: 14, paddingHorizontal: 12, paddingVertical: 6 },
   trickSlot: {
     position: "absolute",
     left: "50%",

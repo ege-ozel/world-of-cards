@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef } from 'react';
 import { Animated, Easing, StyleSheet, View } from 'react-native';
+import type { ImageSourcePropType } from 'react-native';
 import { CARD_DIMS, PlayingCard } from '@world-of-cards/ui';
 import { revealOriginOffset } from './seating';
 import type { RevealOrigin } from './seating';
@@ -20,6 +21,9 @@ export interface DealFlightOverlayProps {
   // flies cards from its position instead of the table's dead center, so the deal reads as coming
   // from a real deck rather than materializing out of nothing.
   showDeckStack?: boolean;
+  // Face-down back art override, threaded to every face-down card this overlay draws. Omitted =
+  // the shared default back, so Pişti is unchanged.
+  cardBackImage?: ImageSourcePropType;
 }
 
 const BLOCK_MS = 340;
@@ -62,9 +66,11 @@ function FlyingCard({
   origin,
   delay,
   from,
+  cardBackImage,
 }: {
   origin: RevealOrigin;
   delay: number;
+  cardBackImage?: ImageSourcePropType;
   // Travel start point — the table's dead center ({x:0, y:0}, matching this overlay's own
   // centered View) unless showDeckStack supplies the deck's own position instead.
   from: { x: number; y: number };
@@ -96,7 +102,7 @@ function FlyingCard({
           ],
         },
       ]}>
-      <PlayingCard faceDown size="small" />
+      <PlayingCard faceDown size="small" backImage={cardBackImage} />
     </Animated.View>
   );
 }
@@ -105,7 +111,7 @@ function FlyingCard({
 // rendering as the flying cards themselves rather than a bespoke asset, so it always matches
 // whatever card-back art is live. Fades out over the overlay's final DECK_STACK_FADE_MS once
 // dealing is done, instead of just vanishing when the whole overlay unmounts.
-function DeckStack({ visibleForMs }: { visibleForMs: number }) {
+function DeckStack({ visibleForMs, cardBackImage }: { visibleForMs: number; cardBackImage?: ImageSourcePropType }) {
   const opacity = useRef(new Animated.Value(1)).current;
 
   useEffect(() => {
@@ -137,6 +143,7 @@ function DeckStack({ visibleForMs }: { visibleForMs: number }) {
           key={i}
           faceDown
           size="small"
+          backImage={cardBackImage}
           style={[
             styles.deckStackCard,
             { transform: [{ translateX: i * DECK_STACK_CARD_STEP.x }, { translateY: i * DECK_STACK_CARD_STEP.y }] },
@@ -156,7 +163,7 @@ function DeckStack({ visibleForMs }: { visibleForMs: number }) {
 // AbsoluteOverlay) because — like the overlay it replaces — it's meant to block interaction with
 // the table underneath while a deal is in progress; it just no longer paints a dark backdrop while
 // doing so.
-export function DealFlightOverlay({ seats, showDeckStack = false }: DealFlightOverlayProps) {
+export function DealFlightOverlay({ seats, showDeckStack = false, cardBackImage }: DealFlightOverlayProps) {
   const flightCards = useMemo(() => buildFlightCards(seats), [seats]);
   const from = showDeckStack ? DECK_STACK_OFFSET : ORIGIN;
   // Matches buildFlightCards' own scheduling: the last card's block start plus its flight time is
@@ -167,9 +174,15 @@ export function DealFlightOverlay({ seats, showDeckStack = false }: DealFlightOv
 
   return (
     <View style={styles.overlay}>
-      {showDeckStack && <DeckStack visibleForMs={totalMs} />}
+      {showDeckStack && <DeckStack visibleForMs={totalMs} cardBackImage={cardBackImage} />}
       {flightCards.map((card) => (
-        <FlyingCard key={card.key} origin={card.origin} delay={card.delay} from={from} />
+        <FlyingCard
+          key={card.key}
+          origin={card.origin}
+          delay={card.delay}
+          from={from}
+          cardBackImage={cardBackImage}
+        />
       ))}
     </View>
   );

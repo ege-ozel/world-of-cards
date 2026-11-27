@@ -2,17 +2,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import type { BatakState, BatakMove } from '@world-of-cards/engine/games/batak';
 import { ruleConstants } from '@world-of-cards/engine/games/batak';
-import {
-  TableFelt,
-  MahoganyTableSurface,
-  HandFrame,
-  HAND_FRAME_PEAK_FRACTION,
-  CARD_DIMS,
-  CONTAINER_BOTTOM_PADDING,
-  HAND_BADGE_HEIGHT,
-  HAND_FRAME_REVEAL_MARGIN,
-  HAND_FRAME_BOTTOM_OVERSHOOT,
-} from '@world-of-cards/ui';
+import { HAND_FRAME_BOTTOM_OVERSHOOT } from '@world-of-cards/ui';
 import { DeselectableSurface } from '../../components/DeselectableSurface';
 import { useDevTuningStore } from '../../state/devTuningStore';
 import { useCardSelection } from '../../components/useCardSelection';
@@ -21,20 +11,23 @@ import { DealFlightOverlay } from '../../table/DealFlightOverlay';
 import type { DealFlightSeat } from '../../table/DealFlightOverlay';
 import type { DealPhase } from '../../hooks/useDealSequence';
 import { PlayerBadge } from '../../table/PlayerBadge';
+import { WocFelt, WocVignette, WocMahoganyDock, WOC_CARD_BACK_IMAGE } from '../../table/worldOfCardsMaterials';
+import { CARD_DIMS, CONTAINER_BOTTOM_PADDING, HAND_BADGE_HEIGHT, HAND_FRAME_REVEAL_MARGIN } from '@world-of-cards/ui';
 import { OpponentSeatGroup, seatLayoutStyles } from '../../table/OpponentSeatGroup';
 import { assignSeats, splitTwoRows, resolveRevealOrigin } from '../../table/seating';
 import type { Seat } from '../../table/seating';
 import { BiddingCenter, TrumpWaitingCenter, TrumpSuitPicker } from './table/PhaseCenterPanels';
+import { BatakEdgeSeat } from './table/BatakEdgeSeat';
 import { TrickCenter } from './table/TrickCenter';
 import { BidControls } from './table/BidControls';
 import { PLATFORM_RAISE_BY } from './table/DecisionPanel';
 import {
   HumanHandFan,
-  HAND_ROW_OVERLAP_PX,
   sortHandForDisplay,
   handCardRotationDeg,
 } from './table/HumanHandFan';
 import type { HandSlot } from './table/HumanHandFan';
+import { useBatakHandGeometry } from './table/batakGeometry';
 import type { useCardMotion } from '../../table/useCardMotion';
 import type { PendingBatakPlay, GatheringTrick } from './table/types';
 import { KittyPile, kittyPileCards } from './table/KittyPile';
@@ -49,23 +42,26 @@ import type { PendingBury } from './BatakScreen';
 // TrickCenter and every other extracted sub-component.
 export type { PendingBatakPlay, GatheringTrick } from './table/types';
 
-const HUMAN_CARD_HEIGHT = CARD_DIMS.normal.height;
+// Height of the bottom hand region (styles.handArea.minHeight). Used to keep opponent seats clear
+// of the hand area.
+const HAND_AREA_HEIGHT = 300;
+const HAND_AREA_CONTENT_GAP = 4;
 
-// First-pass constants for positioning HandFrame behind the two-row hand, derived from this
-// file's own layout below (not measured on a real device — tune these if the frame's arch peak
-// doesn't line up with the top row's peak once visually checked).
-const HAND_AREA_HEIGHT = 300; // matches styles.handArea.minHeight
-const HAND_AREA_CONTENT_GAP = 4; // matches styles.handArea.gap
-// Content centered inside handArea: badge + gap + the two-row fan (top row's full height, plus
-// the bottom row's additional visible height once the overlap above is applied).
-const HAND_CONTENT_HEIGHT =
-  HAND_BADGE_HEIGHT + HAND_AREA_CONTENT_GAP + HUMAN_CARD_HEIGHT + (HUMAN_CARD_HEIGHT - HAND_ROW_OVERLAP_PX);
-const HAND_AREA_TOP_INSET = (HAND_AREA_HEIGHT - HAND_CONTENT_HEIGHT) / 2;
-// Distance from the container's true bottom edge (where HandFrame's own bottom:0 would sit,
-// since absolute positioning ignores the container's own paddingVertical) up to the top row's
-// peak — its center card's top edge, where curveOffsetY is 0.
-const TOP_ROW_PEAK_DISTANCE_FROM_BOTTOM =
-  CONTAINER_BOTTOM_PADDING + HAND_AREA_HEIGHT - HAND_AREA_TOP_INSET - HAND_BADGE_HEIGHT - HAND_AREA_CONTENT_GAP;
+// Content centred inside handArea: badge + gap + the two-row fan (its full layout height).
+function handAreaTopInset(fanHeight: number): number {
+  const contentHeight = HAND_BADGE_HEIGHT + HAND_AREA_CONTENT_GAP + fanHeight;
+  return (HAND_AREA_HEIGHT - contentHeight) / 2;
+}
+
+// Distance from the container's true bottom edge up to the top row's peak (its centre card's top
+// edge, where the arc offset is 0). The visual card is centred in its layout box, so the visible
+// peak sits a little lower than the layout top.
+function topRowPeakDistanceFromBottom(fanHeight: number, visualCardHeight: number): number {
+  const fanTopDistance =
+    CONTAINER_BOTTOM_PADDING + HAND_AREA_HEIGHT - handAreaTopInset(fanHeight) - HAND_BADGE_HEIGHT - HAND_AREA_CONTENT_GAP;
+  const visualTopInset = (CARD_DIMS.normal.height - visualCardHeight) / 2;
+  return fanTopDistance - visualTopInset;
+}
 
 export type BatakDealPhase = DealPhase;
 
@@ -118,18 +114,29 @@ function statusTextFor(state: BatakState, playerId: string): string {
   return state.phase === 'bidding' ? bidStatusText(state, playerId) : `${state.tricksWon[playerId]} tricks`;
 }
 
+// The short state shown on the side-seat edge HUD: the bid during bidding, otherwise just the trick
+// count (the word "tricks" is what made the old side panels too wide).
+function edgeStateTextFor(state: BatakState, playerId: string): string {
+  return state.phase === 'bidding' ? bidStatusText(state, playerId) : String(state.tricksWon[playerId]);
+}
+
 interface OpponentSeatProps {
   position: Seat['position'];
   name: string;
   statusText: string;
+  stateText: string;
 }
 
-function OpponentSeatComponent({ position, name, statusText }: OpponentSeatProps) {
-  const isSide = position !== 'top';
+function OpponentSeatComponent({ position, name, statusText, stateText }: OpponentSeatProps) {
+  // Side seats use the edge HUD (medallion + name + state chip). The top seat keeps the horizontal
+  // nameplate, since it has the vertical room for it.
+  if (position !== 'top') {
+    return <BatakEdgeSeat name={name} stateText={stateText} />;
+  }
 
   return (
-    <View style={[styles.opponentArea, isSide && seatLayoutStyles.opponentAreaSide]}>
-      <PlayerBadge name={name} statusText={statusText} isHuman={false} compact={isSide} />
+    <View style={styles.opponentArea}>
+      <PlayerBadge name={name} statusText={statusText} isHuman={false} materials="worldOfCards" />
     </View>
   );
 }
@@ -209,9 +216,9 @@ export function BatakTable({
   restingRotations,
   dealPhase,
 }: BatakTableProps) {
-  const devTableBackground = useDevTuningStore((s) => s.tableBackground);
-  const tableSurfaceMaterial = useDevTuningStore((s) => s.tableSurfaceMaterial);
   const seats = useMemo(() => assignSeats(opponentPlayerIds), [opponentPlayerIds]);
+  const handGeometry = useBatakHandGeometry();
+  const handCardScale = handGeometry.cardScale;
   // Deal order: human first, then opponents in existing turn order (right, top, left for the
   // fixed 4-player table) — see docs/superpowers/specs/2026-07-17-batak-deal-selection-and-
   // trick-motion-polish-design.md section D2. Card counts come from the real dealt hand size,
@@ -446,7 +453,9 @@ export function BatakTable({
   const playWithMeasuredOrigin = useCallback(
     (cardId: string) => {
       const slot = handSlotsRef.current.find((s) => s.card.id === cardId);
-      const originRotateDeg = slot ? handCardRotationDeg(slot.indexInRow, slot.rowCount) : undefined;
+      const originRotateDeg = slot
+        ? handCardRotationDeg(slot.indexInRow, slot.rowCount, handCardScale)
+        : undefined;
       const motion = handMotionRef.get(cardId);
       const dest = destCenterRef.current;
       const handFanOrigin = handFanOriginRef.current;
@@ -464,7 +473,7 @@ export function BatakTable({
         originRotateDeg
       );
     },
-    [handMotionRef, onPlayCard]
+    [handMotionRef, onPlayCard, handCardScale]
   );
 
   // Relocated here (from immediately after isHumanInteractive) because playWithMeasuredOrigin is
@@ -480,21 +489,10 @@ export function BatakTable({
   const activeSelectedCardId = isHumanBidderInKittyExchange ? null : selectedCardId;
   const activeSelectCard = isHumanBidderInKittyExchange ? handleBurySlotTap : selectCard;
 
-  // Anchored below the screen's true bottom edge (covers the full bottom side with margin to
-  // spare — the overshoot itself is off-screen) while keeping the peak at the same height as
-  // before. Width stays exactly windowWidth; only height is stretched (via HandFrame's `height`
-  // prop + resizeMode="stretch") to satisfy both constraints — see HandFrame's prop doc.
-  const handFramePeakTarget = TOP_ROW_PEAK_DISTANCE_FROM_BOTTOM + HAND_FRAME_REVEAL_MARGIN;
-  const handFrameBottomOffset = -HAND_FRAME_BOTTOM_OVERSHOOT;
-  const handFrameHeight = (handFramePeakTarget + HAND_FRAME_BOTTOM_OVERSHOOT) / (1 - HAND_FRAME_PEAK_FRACTION);
-
   return (
     <DeselectableSurface style={styles.container} onDeselect={clearSelection}>
-      {devTableBackground === 'frame' ? (
-        <MahoganyTableSurface material={tableSurfaceMaterial} />
-      ) : (
-        <TableFelt />
-      )}
+      <WocFelt />
+      <WocVignette />
       <OpponentSeatGroup
         position="top"
         seats={seats}
@@ -503,6 +501,7 @@ export function BatakTable({
             position={seat.position}
             name={playerNames[seat.playerId] ?? seat.playerId}
             statusText={statusTextFor(state, seat.playerId)}
+            stateText={edgeStateTextFor(state, seat.playerId)}
           />
         )}
       />
@@ -524,6 +523,7 @@ export function BatakTable({
               position={seat.position}
               name={playerNames[seat.playerId] ?? seat.playerId}
               statusText={statusTextFor(state, seat.playerId)}
+              stateText={edgeStateTextFor(state, seat.playerId)}
             />
           )}
         />
@@ -567,6 +567,7 @@ export function BatakTable({
               position={seat.position}
               name={playerNames[seat.playerId] ?? seat.playerId}
               statusText={statusTextFor(state, seat.playerId)}
+              stateText={edgeStateTextFor(state, seat.playerId)}
             />
           )}
         />
@@ -575,14 +576,16 @@ export function BatakTable({
       {/* Suppressed on the Mahogany frame background, whose own frame already wraps
           the bottom edge; layering this older plaque on top of it would double up the wood border
           there. */}
-      {devTableBackground !== 'frame' && (
-        <HandFrame bottomOffset={handFrameBottomOffset} height={handFrameHeight} />
-      )}
+      <WocMahoganyDock
+        peakDistanceFromBottom={topRowPeakDistanceFromBottom(handGeometry.fanHeight, handGeometry.cardHeight) + HAND_FRAME_REVEAL_MARGIN}
+        bottomOffset={-HAND_FRAME_BOTTOM_OVERSHOOT}
+      />
       <View style={styles.handArea}>
         <PlayerBadge
           name={playerNames[humanPlayerId] ?? 'You'}
           statusText={statusTextFor(state, humanPlayerId)}
           isHuman
+          materials="worldOfCards"
         />
         <HumanHandFan
           slots={handSlots}
@@ -599,7 +602,7 @@ export function BatakTable({
           onHandFanLayout={handleHandFanLayout}
         />
       </View>
-      {dealPhase !== 'revealing' && <DealFlightOverlay seats={dealSeats} />}
+      {dealPhase !== 'revealing' && <DealFlightOverlay seats={dealSeats} cardBackImage={WOC_CARD_BACK_IMAGE} />}
       <CenteredDecisionModal
         raiseBy={PLATFORM_RAISE_BY}
         avoidBottomHeight={HAND_AREA_HEIGHT}

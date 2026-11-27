@@ -14,10 +14,12 @@ import type { RailAngleConfig } from '../../../table/railFan';
 // as this file's own single-value default. The real per-row baseline HumanHandFan.tsx's
 // configForRow actually renders is STANDARD_TOP_OVERLAP/STANDARD_BOTTOM_OVERLAP and
 // COMPACT_TOP_OVERLAP/COMPACT_BOTTOM_OVERLAP below — keep both in sync if retuning by feel again.
+// Flatter, wider fan: radius 600 (was 320) with arcDegrees 36 (was 72). Outer cards now rotate about
+// ±18° instead of ±36°, while the horizontal spread and per-card visible strip stay about the same.
 export const STANDARD_RAIL_CONFIG: RailAngleConfig = {
-  radius: 320,
+  radius: 600,
   overlap: 0.62,
-  arcDegrees: 60,
+  arcDegrees: 36,
   maxRotationDeg: 45,
   spacingPx: 120,
 };

@@ -86,6 +86,9 @@ export interface BatakHandCardProps {
   // HumanHandFan uses this to retarget the card on every reflow, and BatakTable's
   // playWithMeasuredOrigin uses it to read the card's real current position at tap time.
   registerMotion: (cardId: string, motion: ReturnType<typeof useCardMotion> | null) => void;
+  // Batak's responsive hand-card scale (batakGeometry.ts), applied on top of the card's own
+  // motion scale. The layout box stays CARD_DIMS.normal, so centres and rotations are unchanged.
+  cardScale: number;
 }
 
 function BatakHandCardComponent({
@@ -105,6 +108,7 @@ function BatakHandCardComponent({
   onDepartureComplete,
   onPress,
   registerMotion,
+  cardScale,
 }: BatakHandCardProps) {
   const reducedMotion = useReducedMotion();
 
@@ -247,7 +251,9 @@ function BatakHandCardComponent({
       { translateX: motion.shared.translateX.value },
       { translateY: motion.shared.translateY.value },
       { rotate: `${motion.shared.rotate.value}deg` },
-      { scale: motion.shared.scale.value },
+      // Scaling the animated wrapper itself (not an inner view) keeps the hit area equal to the
+      // visible card, so a neighbour's halo never swallows a tap meant for the card on top of it.
+      { scale: motion.shared.scale.value * cardScale },
     ],
   }));
 
@@ -278,7 +284,7 @@ function BatakHandCardComponent({
           <TravelCard
             originOffset={{ x: departureDeltaX, y: localDepartureDistance }}
             originRotateDeg={origin.angleDeg}
-            originScale={origin.scale}
+            originScale={origin.scale * cardScale}
             restScale={LOCAL_DEPARTURE_SCALE}
             durationMs={localDepartureDurationMs}
             easing={RNEasing.in(RNEasing.linear)}
@@ -327,7 +333,8 @@ function areBatakHandCardPropsEqual(prev: BatakHandCardProps, next: BatakHandCar
     prev.isDeparting === next.isDeparting &&
     prev.departureDeltaX === next.departureDeltaX &&
     prev.localDepartureDistance === next.localDepartureDistance &&
-    prev.localDepartureDurationMs === next.localDepartureDurationMs
+    prev.localDepartureDurationMs === next.localDepartureDurationMs &&
+    prev.cardScale === next.cardScale
   );
 }
 
